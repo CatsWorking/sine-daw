@@ -1,0 +1,611 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sushi/Br4nd0n's Flux Oscillator DAW</title>
+    <style>
+        :root {
+            --bg-dark: #121214;
+            --panel-bg: #1e1e24;
+            --highlight: #00ff9d;
+            --secondary: #bd00ff;
+            --text-main: #e0e0e0;
+            --text-muted: #888;
+            --knob-bg: #2a2a35;
+            --grid-line: #333;
+            --piano-black: #1a1a1a;
+            --piano-white: #2a2a2a;
+        }
+
+        * { box-sizing: border-box; user-select: none; }
+
+        body {
+            margin: 0;
+            padding: 20px;
+            background-color: var(--bg-dark);
+            font-family: 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+            color: var(--text-main);
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            overflow: hidden; 
+        }
+
+        h1 {
+            margin: 0 0 10px 0;
+            font-weight: 300;
+            letter-spacing: 2px;
+            font-size: 1.2rem;
+            color: var(--highlight);
+            text-transform: uppercase;
+        }
+
+        .main-container {
+            display: grid;
+            grid-template-columns: 320px 1fr;
+            grid-template-rows: 100px 1fr; 
+            gap: 15px;
+            width: 100%;
+            max-width: 1400px;
+            height: calc(100vh - 80px);
+        }
+
+        .panel {
+            background: var(--panel-bg);
+            border-radius: 8px;
+            padding: 15px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            border: 1px solid #333;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .visualizer-container {
+            grid-column: 1 / -1;
+            height: 100%;
+            position: relative;
+            background: #000;
+            border-radius: 8px;
+            border: 1px solid #333;
+            overflow: hidden;
+            padding: 0;
+        }
+        canvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+
+        .synth-controls {
+            grid-row: 2;
+            grid-column: 1;
+            overflow-y: auto;
+            gap: 10px;
+        }
+
+        .control-group {
+            background: rgba(0,0,0,0.2);
+            padding: 10px;
+            border-radius: 6px;
+            margin-bottom: 10px;
+        }
+        .control-group-title {
+            font-size: 0.8rem;
+            color: var(--secondary);
+            margin-bottom: 8px;
+            border-bottom: 1px solid #333;
+            padding-bottom: 5px;
+            font-weight: bold;
+        }
+
+        .control-row {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 6px;
+        }
+        .control-row label {
+            font-size: 0.7rem;
+            width: 85px;
+            color: var(--text-muted);
+        }
+        input[type="range"] {
+            -webkit-appearance: none;
+            width: 100%;
+            height: 4px;
+            background: var(--knob-bg);
+            border-radius: 2px;
+            outline: none;
+            flex: 1;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            width: 12px;
+            height: 12px;
+            border-radius: 50%;
+            background: var(--highlight);
+            cursor: pointer;
+        }
+        select, input[type="number"] {
+            background: var(--knob-bg);
+            color: white;
+            border: 1px solid #444;
+            padding: 2px 4px;
+            border-radius: 4px;
+            font-size: 0.75rem;
+            flex: 1;
+        }
+
+        .piano-roll-panel {
+            grid-row: 2;
+            grid-column: 2;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .transport-bar {
+            display: flex;
+            gap: 15px;
+            align-items: center;
+            padding-bottom: 10px;
+            border-bottom: 1px solid #333;
+            flex-wrap: wrap;
+            margin-bottom: 10px;
+        }
+
+        .btn {
+            background: var(--knob-bg);
+            color: white;
+            border: 1px solid #444;
+            padding: 8px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.75rem;
+            transition: all 0.2s;
+            text-transform: uppercase;
+        }
+        .btn:hover { background: #3a3a45; }
+        .btn-play { background: var(--highlight); color: #000; border: none; font-weight: bold;}
+        .btn-play.playing { background: #ff4757; color: white; }
+
+        .piano-roll-container {
+            flex: 1;
+            display: flex;
+            overflow: hidden;
+            position: relative;
+            background: #151515;
+            border-radius: 4px;
+            border: 1px solid #333;
+        }
+
+        .piano-keys {
+            width: 50px;
+            flex-shrink: 0;
+            display: flex;
+            flex-direction: column-reverse;
+            border-right: 1px solid #444;
+            background: var(--panel-bg);
+            z-index: 20;
+        }
+        
+        .key-label {
+            flex: 1;
+            border-bottom: 1px solid #222;
+            font-size: 0.6rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #666;
+        }
+        .key-label.black-key { background: var(--piano-black); color: #888; }
+        .key-label.white-key { background: var(--piano-white); color: #444; }
+
+        .grid-viewport {
+            flex: 1;
+            overflow: auto;
+            position: relative;
+            display: flex;
+            flex-direction: column-reverse;
+            scroll-behavior: smooth;
+        }
+
+        .note-row {
+            display: flex;
+            border-bottom: 1px solid rgba(255,255,255,0.03);
+            min-height: 24px;
+        }
+        .note-row.black-row { background-color: rgba(0,0,0,0.15); }
+
+        .grid-cell {
+            flex-shrink: 0;
+            width: 40px; 
+            border-right: 1px solid rgba(255,255,255,0.05);
+            cursor: pointer;
+            position: relative;
+        }
+        .grid-cell:hover { background-color: rgba(255,255,255,0.05); }
+        .grid-cell:nth-child(4n) { border-right: 2px solid rgba(255,255,255,0.15); }
+        
+        .grid-cell.active {
+            background-color: var(--highlight);
+            box-shadow: inset 0 0 8px rgba(255,255,255,0.5);
+        }
+
+        .grid-column-highlighter {
+            position: absolute;
+            top: 0; bottom: 0;
+            width: 40px;
+            background: rgba(0, 255, 157, 0.15);
+            pointer-events: none;
+            display: none;
+            z-index: 5;
+            left: 0;
+        }
+
+        #start-overlay {
+            position: fixed;
+            top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(0,0,0,0.9);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            z-index: 100;
+        }
+        .start-btn {
+            font-size: 1.5rem;
+            padding: 20px 40px;
+            background: var(--highlight);
+            color: black;
+            border: none;
+            border-radius: 50px;
+            cursor: pointer;
+        }
+
+        .grid-viewport::-webkit-scrollbar { width: 10px; height: 10px; }
+        .grid-viewport::-webkit-scrollbar-track { background: #111; }
+        .grid-viewport::-webkit-scrollbar-thumb { background: #333; border-radius: 5px; }
+        .grid-viewport::-webkit-scrollbar-thumb:hover { background: #444; }
+
+    </style>
+</head>
+<body>
+
+    <div id="start-overlay">
+        <button class="start-btn" id="init-audio">START DAW</button>
+    </div>
+
+    <h1>Flux Oscillator DAW</h1>
+
+    <div class="main-container">
+        <div class="visualizer-container panel">
+            <canvas id="scope"></canvas>
+        </div>
+
+        <div class="panel synth-controls">
+            <div class="control-group">
+                <div class="control-group-title">Oscillator A</div>
+                <div class="control-row"><label>Wave</label><select id="osc1-type"><option value="sine">Sine</option><option value="sawtooth" selected>Sawtooth</option><option value="square">Square</option><option value="triangle">Triangle</option></select></div>
+                <div class="control-row"><label>Semi</label><input type="range" id="osc1-semi" min="-24" max="24" value="0"></div>
+                <div class="control-row"><label>Level</label><input type="range" id="osc1-gain" min="0" max="1" step="0.01" value="0.7"></div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-group-title">Oscillator B</div>
+                <div class="control-row"><label>Wave</label><select id="osc2-type"><option value="sine">Sine</option><option value="sawtooth">Sawtooth</option><option value="square" selected>Square</option><option value="triangle">Triangle</option></select></div>
+                <div class="control-row"><label>Semi</label><input type="range" id="osc2-semi" min="-24" max="24" value="12"></div>
+                <div class="control-row"><label>Level</label><input type="range" id="osc2-gain" min="0" max="1" step="0.01" value="0.5"></div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-group-title">Filter / Envelope</div>
+                <div class="control-row"><label>Cutoff</label><input type="range" id="filter-cutoff" min="50" max="10000" value="2000"></div>
+                <div class="control-row"><label>Atk</label><input type="range" id="env-atk" min="0.01" max="1" step="0.01" value="0.05"></div>
+                <div class="control-row"><label>Rel</label><input type="range" id="env-rel" min="0.1" max="2" step="0.01" value="0.4"></div>
+            </div>
+
+            <div class="control-group">
+                <div class="control-group-title">Randomizer Settings</div>
+                <div class="control-row">
+                    <label>Total Min Notes</label>
+                    <input type="number" id="rand-min" min="0" max="1000" value="10">
+                </div>
+                <div class="control-row">
+                    <label>Total Max Notes</label>
+                    <input type="number" id="rand-max" min="1" max="2000" value="40">
+                </div>
+                <div class="control-row">
+                    <label title="Bias toward lower or higher pitches">Pitch Bias</label>
+                    <input type="range" id="rand-bias" min="0" max="1" step="0.1" value="0.5">
+                </div>
+            </div>
+        </div>
+
+        <div class="panel piano-roll-panel">
+            <div class="transport-bar">
+                <button class="btn btn-play" id="play-btn">PLAY</button>
+                <div class="control-row" style="width: 140px;">
+                    <label>Length</label>
+                    <input type="number" id="step-count" min="4" max="1024" value="32" style="width: 60px;">
+                </div>
+                <div class="control-row" style="width: 130px;">
+                    <label>BPM</label>
+                    <input type="range" id="tempo" min="60" max="240" value="120">
+                </div>
+                <div class="control-row" style="width: 110px;">
+                    <label>Master</label>
+                    <input type="range" id="master-vol" min="0" max="1" step="0.01" value="0.5">
+                </div>
+                <button class="btn" id="randomize-btn">Randomize</button>
+                <button class="btn" id="clear-btn">Clear</button>
+            </div>
+
+            <div class="piano-roll-container">
+                <div class="piano-keys" id="piano-keys"></div>
+                <div class="grid-viewport" id="grid-viewport">
+                    <div class="grid-column-highlighter" id="playhead-highlighter"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+<script>
+    let audioCtx, masterGain, compressor, analyser;
+    const BASE_MIDI = 48; 
+    const NUM_NOTES = 25; 
+    
+    const state = {
+        isPlaying: false,
+        tempo: 120,
+        currentStep: 0,
+        numSteps: 32,
+        nextNoteTime: 0.0,
+        scheduleAheadTime: 0.1,
+        lookahead: 25.0,
+        grid: new Set() 
+    };
+
+    let timerID;
+    const canvas = document.getElementById('scope');
+    const canvasCtx = canvas.getContext('2d');
+
+    function initAudio() {
+        if (audioCtx) return;
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        masterGain = audioCtx.createGain();
+        masterGain.gain.value = 0.5;
+        compressor = audioCtx.createDynamicsCompressor();
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 2048;
+
+        masterGain.connect(compressor);
+        compressor.connect(analyser);
+        analyser.connect(audioCtx.destination);
+        
+        document.getElementById('start-overlay').style.display = 'none';
+        resizeCanvas();
+        drawScope();
+        createPianoRoll();
+    }
+
+    function resizeCanvas() {
+        canvas.width = canvas.parentElement.clientWidth;
+        canvas.height = canvas.parentElement.clientHeight;
+    }
+    window.addEventListener('resize', resizeCanvas);
+
+    function drawScope() {
+        requestAnimationFrame(drawScope);
+        if(!analyser) return;
+        const dataArray = new Uint8Array(analyser.frequencyBinCount);
+        analyser.getByteTimeDomainData(dataArray);
+        canvasCtx.fillStyle = '#000';
+        canvasCtx.fillRect(0, 0, canvas.width, canvas.height);
+        canvasCtx.lineWidth = 2;
+        canvasCtx.strokeStyle = '#00ff9d';
+        canvasCtx.beginPath();
+        const sliceWidth = canvas.width / dataArray.length;
+        let x = 0;
+        for (let i = 0; i < dataArray.length; i++) {
+            const v = dataArray[i] / 128.0;
+            const y = v * canvas.height / 2;
+            if (i === 0) canvasCtx.moveTo(x, y);
+            else canvasCtx.lineTo(x, y);
+            x += sliceWidth;
+        }
+        canvasCtx.stroke();
+    }
+
+    function playNote(freq, time, duration) {
+        if (!audioCtx) return;
+        const p = {
+            osc1: { type: document.getElementById('osc1-type').value, semi: parseInt(document.getElementById('osc1-semi').value), gain: parseFloat(document.getElementById('osc1-gain').value) },
+            osc2: { type: document.getElementById('osc2-type').value, semi: parseInt(document.getElementById('osc2-semi').value), gain: parseFloat(document.getElementById('osc2-gain').value) },
+            filter: { cutoff: parseFloat(document.getElementById('filter-cutoff').value) },
+            env: { a: parseFloat(document.getElementById('env-atk').value), r: parseFloat(document.getElementById('env-rel').value) }
+        };
+
+        const vco1 = audioCtx.createOscillator();
+        const vco2 = audioCtx.createOscillator();
+        const g1 = audioCtx.createGain();
+        const g2 = audioCtx.createGain();
+        const vcf = audioCtx.createBiquadFilter();
+        const vca = audioCtx.createGain();
+
+        vco1.type = p.osc1.type;
+        vco1.frequency.value = freq;
+        vco1.detune.value = (p.osc1.semi * 100);
+        g1.gain.value = p.osc1.gain * 0.4;
+
+        vco2.type = p.osc2.type;
+        vco2.frequency.value = freq;
+        vco2.detune.value = (p.osc2.semi * 100);
+        g2.gain.value = p.osc2.gain * 0.4;
+
+        vcf.frequency.value = p.filter.cutoff;
+        vca.gain.setValueAtTime(0, time);
+        vca.gain.linearRampToValueAtTime(1, time + p.env.a);
+        vca.gain.setValueAtTime(1, time + duration);
+        vca.gain.exponentialRampToValueAtTime(0.001, time + duration + p.env.r);
+
+        vco1.connect(g1); vco2.connect(g2);
+        g1.connect(vcf); g2.connect(vcf);
+        vcf.connect(vca); vca.connect(masterGain);
+
+        vco1.start(time); vco2.start(time);
+        vco1.stop(time + duration + p.env.r + 0.1);
+        vco2.stop(time + duration + p.env.r + 0.1);
+    }
+
+    function scheduler() {
+        while (state.nextNoteTime < audioCtx.currentTime + state.scheduleAheadTime) {
+            scheduleNote(state.currentStep, state.nextNoteTime);
+            const secondsPerStep = (60.0 / state.tempo) / 4;
+            state.nextNoteTime += secondsPerStep;
+            state.currentStep = (state.currentStep + 1) % state.numSteps;
+        }
+        timerID = setTimeout(scheduler, state.lookahead);
+    }
+
+    function scheduleNote(step, time) {
+        requestAnimationFrame(() => {
+            const h = document.getElementById('playhead-highlighter');
+            if(h) {
+                h.style.display = 'block';
+                h.style.left = (step * 40) + 'px';
+                const viewport = document.getElementById('grid-viewport');
+                const scrollLeft = viewport.scrollLeft;
+                const width = viewport.clientWidth;
+                if ((step * 40) > scrollLeft + width - 80 || (step * 40) < scrollLeft) {
+                    viewport.scrollLeft = (step * 40) - 40;
+                }
+            }
+        });
+
+        for (let pitch = 0; pitch < NUM_NOTES; pitch++) {
+            if (state.grid.has(`${step}_${pitch}`)) {
+                const midi = BASE_MIDI + pitch;
+                const freq = 440 * Math.pow(2, (midi - 69) / 12);
+                playNote(freq, time, (60/state.tempo)/4 * 0.8);
+            }
+        }
+    }
+
+    function createPianoRoll() {
+        const keys = document.getElementById('piano-keys');
+        const view = document.getElementById('grid-viewport');
+        const highlighter = document.getElementById('playhead-highlighter');
+        
+        keys.innerHTML = '';
+        view.innerHTML = '';
+        view.appendChild(highlighter);
+
+        const noteNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+        for (let i = 0; i < NUM_NOTES; i++) {
+            const midi = BASE_MIDI + i;
+            const name = noteNames[midi % 12];
+            const isSharp = name.includes('#');
+            
+            const key = document.createElement('div');
+            key.className = `key-label ${isSharp ? 'black-key' : 'white-key'}`;
+            if (name === 'C') key.innerHTML = `C${Math.floor(midi/12)-1}`;
+            keys.appendChild(key);
+
+            const row = document.createElement('div');
+            row.className = `note-row ${isSharp ? 'black-row' : ''}`;
+            row.style.width = (state.numSteps * 40) + 'px';
+            
+            for (let s = 0; s < state.numSteps; s++) {
+                const cell = document.createElement('div');
+                cell.className = 'grid-cell';
+                if (state.grid.has(`${s}_${i}`)) cell.classList.add('active');
+                cell.onmousedown = () => {
+                    const k = `${s}_${i}`;
+                    if (state.grid.has(k)) {
+                        state.grid.delete(k);
+                        cell.classList.remove('active');
+                    } else {
+                        state.grid.add(k);
+                        cell.classList.add('active');
+                        if(!state.isPlaying) playNote(440 * Math.pow(2, (midi-69)/12), audioCtx.currentTime, 0.1);
+                    }
+                };
+                row.appendChild(cell);
+            }
+            view.appendChild(row);
+        }
+    }
+
+    document.getElementById('init-audio').onclick = initAudio;
+    document.getElementById('play-btn').onclick = () => {
+        state.isPlaying = !state.isPlaying;
+        const btn = document.getElementById('play-btn');
+        if (state.isPlaying) {
+            state.currentStep = 0;
+            state.nextNoteTime = audioCtx.currentTime;
+            btn.textContent = 'STOP';
+            btn.classList.add('playing');
+            scheduler();
+        } else {
+            clearTimeout(timerID);
+            btn.textContent = 'PLAY';
+            btn.classList.remove('playing');
+            document.getElementById('playhead-highlighter').style.display = 'none';
+        }
+    };
+
+    document.getElementById('step-count').onchange = (e) => {
+        state.numSteps = parseInt(e.target.value);
+        createPianoRoll();
+    };
+
+    document.getElementById('tempo').oninput = (e) => state.tempo = e.target.value;
+    document.getElementById('master-vol').oninput = (e) => masterGain.gain.value = e.target.value;
+    document.getElementById('clear-btn').onclick = () => {
+        state.grid.clear();
+        createPianoRoll();
+    };
+
+    document.getElementById('randomize-btn').onclick = () => {
+        state.grid.clear();
+        const minNotesTotal = parseInt(document.getElementById('rand-min').value);
+        const maxNotesTotal = Math.max(minNotesTotal, parseInt(document.getElementById('rand-max').value));
+        const bias = parseFloat(document.getElementById('rand-bias').value);
+        
+        // Pick a target number of notes for the WHOLE sequence
+        const targetCount = Math.floor(Math.random() * (maxNotesTotal - minNotesTotal + 1)) + minNotesTotal;
+        
+        const scale = [0, 2, 4, 7, 9, 12, 14, 16, 19, 21, 24]; // Major Pentatonic
+        
+        let placed = 0;
+        let protection = 0;
+        while(placed < targetCount && protection < 5000) {
+            protection++;
+            // Pick a random step from 0 to current numSteps
+            const step = Math.floor(Math.random() * state.numSteps);
+            
+            // Pick a random pitch from the scale
+            // Applying a basic bias (higher bias = more likely to pick from the top half of the scale)
+            let pitchIndex;
+            if (Math.random() < bias) {
+                pitchIndex = Math.floor(Math.random() * (scale.length / 2)) + Math.floor(scale.length / 2);
+            } else {
+                pitchIndex = Math.floor(Math.random() * scale.length);
+            }
+            
+            const pitch = scale[pitchIndex];
+            const key = `${step}_${pitch}`;
+
+            if (!state.grid.has(key)) {
+                state.grid.add(key);
+                placed++;
+            }
+        }
+        createPianoRoll();
+    };
+</script>
+</body>
+</html>
